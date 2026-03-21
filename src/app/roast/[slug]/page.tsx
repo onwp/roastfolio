@@ -32,7 +32,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const post = await getPostBySlug(slug).catch(() => null);
 
-  if (!post || post.status !== "published") return { title: "Roast Not Found" };
+  if (!post) return { title: "Roast Not Found" };
 
   return {
     title: `${post.siteName} Design Roast — Score: ${post.score}/100`,

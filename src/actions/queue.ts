@@ -2,7 +2,7 @@
 
 import { db } from "@/db";
 import { queue, posts } from "@/db/schema";
-import { eq, sql, and } from "drizzle-orm";
+import { eq, sql, and, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { stripProtocol } from "@/lib/utils";
 import { requireAdmin, isValidUUID, isValidDomain } from "@/lib/auth";
@@ -68,33 +68,33 @@ export async function addBulkToQueue(formData: FormData) {
     .map((u) => stripProtocol(u.trim()))
     .filter((u) => u.length > 0 && isValidDomain(u));
 
+  // Batch dedup check instead of N+1 queries
+  const existingInQueue = urls.length > 0
+    ? await db.select({ siteUrl: queue.siteUrl }).from(queue).where(inArray(queue.siteUrl, urls))
+    : [];
+  const existingInPosts = urls.length > 0
+    ? await db.select({ siteUrl: posts.siteUrl }).from(posts).where(inArray(posts.siteUrl, urls))
+    : [];
+  const existingUrls = new Set([
+    ...existingInQueue.map(r => r.siteUrl),
+    ...existingInPosts.map(r => r.siteUrl),
+  ]);
+
   let queued = 0;
   let duplicates = 0;
 
   for (const url of urls) {
+    if (existingUrls.has(url)) {
+      duplicates++;
+      continue;
+    }
     try {
-      const existing = await db
-        .select({ id: queue.id })
-        .from(queue)
-        .where(eq(queue.siteUrl, url))
-        .limit(1);
-
-      const existingPost = await db
-        .select({ id: posts.id })
-        .from(posts)
-        .where(eq(posts.siteUrl, url))
-        .limit(1);
-
-      if (existing.length > 0 || existingPost.length > 0) {
-        duplicates++;
-        continue;
-      }
-
       await db.insert(queue).values({
         siteUrl: url,
         source: "bulk",
       });
       queued++;
+      existingUrls.add(url); // prevent dupes within same batch
     } catch {
       // Skip individual failures
     }

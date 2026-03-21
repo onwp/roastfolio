@@ -11,7 +11,9 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const from = searchParams.get("from") || "/admin";
+  const rawFrom = searchParams.get("from") || "/admin";
+  // Prevent open redirect: only allow relative paths starting with /
+  const from = rawFrom.startsWith("/") && !rawFrom.startsWith("//") ? rawFrom : "/admin";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

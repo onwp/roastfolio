@@ -1,4 +1,5 @@
 import { getPublishedPosts } from "@/db/queries/posts";
+import { escapeXml } from "@/lib/utils";
 
 export async function GET() {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
@@ -42,11 +43,3 @@ export async function GET() {
   });
 }
 
-function escapeXml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}

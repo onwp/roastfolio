@@ -33,7 +33,9 @@ export function isValidDomain(url: string): boolean {
     !/^[.\-]/.test(url) &&
     // Block IPv6 addresses and bracket notation
     !url.includes("[") &&
-    !url.includes(":") &&
+    !url.includes("]") &&
+    // Block IPv6 colon notation but allow port numbers (domain:port)
+    !/::/.test(url) &&
     // Block hex-encoded IPs (0x7f...)
     !url.match(/^0x/i) &&
     // Block octal IPs (0177...)

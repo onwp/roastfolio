@@ -12,32 +12,26 @@ async function checkDb(): Promise<boolean> {
   }
 }
 
-async function checkR2(): Promise<boolean> {
-  try {
-    const endpoint = process.env.R2_ENDPOINT;
-    return !!endpoint && endpoint !== "xxx";
-  } catch {
-    return false;
-  }
+function checkR2(): boolean {
+  const endpoint = process.env.R2_ENDPOINT;
+  return !!endpoint && endpoint !== "xxx";
 }
 
-async function checkResend(): Promise<boolean> {
+function checkResend(): boolean {
   const key = process.env.RESEND_API_KEY;
   return !!key && key !== "xxx";
 }
 
-async function checkLemonSqueezy(): Promise<boolean> {
+function checkLemonSqueezy(): boolean {
   const key = process.env.LEMONSQUEEZY_API_KEY;
   return !!key && key !== "xxx";
 }
 
 export default async function HealthPage() {
-  const [dbOk, r2Ok, resendOk, lsOk] = await Promise.all([
-    checkDb(),
-    checkR2(),
-    checkResend(),
-    checkLemonSqueezy(),
-  ]);
+  const dbOk = await checkDb();
+  const r2Ok = checkR2();
+  const resendOk = checkResend();
+  const lsOk = checkLemonSqueezy();
 
   const checks = [
     { name: "PostgreSQL", ok: dbOk },

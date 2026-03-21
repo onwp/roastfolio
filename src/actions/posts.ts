@@ -104,15 +104,20 @@ export async function updatePost(
       return { success: false, error: "Invalid site type" };
     }
 
-    // Only allow explicitly whitelisted fields
-    const { siteName, score, severity, siteType, overallSummary, pros, cons, suggestions } = data;
-    const updateData = Object.fromEntries(
-      Object.entries({ siteName, score, severity, siteType, overallSummary, pros, cons, suggestions })
-        .filter(([, v]) => v !== undefined)
-    );
+    // Build typed update object with explicit field mapping
+    const updateFields: Partial<typeof posts.$inferInsert> = { updatedAt: new Date() };
+    if (data.siteName !== undefined) updateFields.siteName = data.siteName;
+    if (data.score !== undefined) updateFields.score = data.score;
+    if (data.severity !== undefined) updateFields.severity = data.severity;
+    if (data.siteType !== undefined) updateFields.siteType = data.siteType;
+    if (data.overallSummary !== undefined) updateFields.overallSummary = data.overallSummary;
+    if (data.pros !== undefined) updateFields.pros = data.pros;
+    if (data.cons !== undefined) updateFields.cons = data.cons;
+    if (data.suggestions !== undefined) updateFields.suggestions = data.suggestions;
+
     await db
       .update(posts)
-      .set({ ...updateData, updatedAt: new Date() })
+      .set(updateFields)
       .where(eq(posts.id, postId));
     revalidatePath("/");
     revalidatePath("/admin");
@@ -135,10 +140,10 @@ export async function updateSection(
     if (data.score !== undefined && (data.score < 0 || data.score > 100)) {
       return { success: false, error: "Score must be between 0 and 100" };
     }
-    const { content, score, name } = data;
-    const sectionUpdate = Object.fromEntries(
-      Object.entries({ content, score, name }).filter(([, v]) => v !== undefined)
-    );
+    const sectionUpdate: Partial<typeof sections.$inferInsert> = {};
+    if (data.content !== undefined) sectionUpdate.content = data.content;
+    if (data.score !== undefined) sectionUpdate.score = data.score;
+    if (data.name !== undefined) sectionUpdate.name = data.name;
     await db.update(sections).set(sectionUpdate).where(eq(sections.id, sectionId));
     return { success: true };
   } catch (error) {

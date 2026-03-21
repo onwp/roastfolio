@@ -7,6 +7,7 @@ import { createSession } from "@/proxy";
 const failedAttempts = new Map<string, { count: number; lastAttempt: number }>();
 const RATE_LIMIT_WINDOW_MS = 60_000; // 60 seconds
 const MAX_FAILED_ATTEMPTS = 5;
+const MAX_TRACKED_IPS = 10_000; // Cap map size to prevent memory DoS
 
 function isRateLimited(ip: string): boolean {
   const record = failedAttempts.get(ip);
@@ -20,6 +21,23 @@ function isRateLimited(ip: string): boolean {
 }
 
 function recordFailedAttempt(ip: string): void {
+  // Prune expired entries if map is getting large
+  if (failedAttempts.size >= MAX_TRACKED_IPS) {
+    const now = Date.now();
+    for (const [key, val] of failedAttempts) {
+      if (now - val.lastAttempt > RATE_LIMIT_WINDOW_MS) {
+        failedAttempts.delete(key);
+      }
+    }
+    // If still too large after pruning, drop oldest entries
+    if (failedAttempts.size >= MAX_TRACKED_IPS) {
+      const entries = [...failedAttempts.entries()].sort((a, b) => a[1].lastAttempt - b[1].lastAttempt);
+      for (let i = 0; i < entries.length / 2; i++) {
+        failedAttempts.delete(entries[i][0]);
+      }
+    }
+  }
+
   const record = failedAttempts.get(ip);
   const now = Date.now();
   if (!record || now - record.lastAttempt > RATE_LIMIT_WINDOW_MS) {

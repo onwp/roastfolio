@@ -17,9 +17,12 @@ export function ConfirmButton({
 
   async function handleConfirm() {
     setPending(true);
-    await action();
-    setPending(false);
-    setConfirming(false);
+    try {
+      await action();
+    } finally {
+      setPending(false);
+      setConfirming(false);
+    }
   }
 
   if (confirming) {

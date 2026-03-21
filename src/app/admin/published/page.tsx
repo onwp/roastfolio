@@ -53,12 +53,21 @@ export default async function PublishedPage() {
                   >
                     {post.status}
                   </span>
-                  <Link
-                    href={`/roast/${post.slug}`}
-                    className="text-xs text-muted-foreground hover:text-foreground"
-                  >
-                    View
-                  </Link>
+                  {post.status === "published" ? (
+                    <Link
+                      href={`/roast/${post.slug}`}
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      View
+                    </Link>
+                  ) : (
+                    <Link
+                      href={`/admin/posts/${post.id}/edit`}
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      View
+                    </Link>
+                  )}
                   <Link
                     href={`/admin/posts/${post.id}/edit`}
                     className="text-xs text-accent hover:underline"

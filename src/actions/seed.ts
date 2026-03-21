@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { queue, posts } from "@/db/schema";
 import { inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, isValidDomain } from "@/lib/auth";
 import { getScraper, type ScrapedSite } from "@/lib/scrapers";
 
 export async function importFromSource(source: string) {
@@ -59,6 +59,11 @@ export async function queueScrapedSites(sites: ScrapedSite[]) {
 
   for (const site of sites) {
     if (existingUrls.has(site.url)) {
+      duplicates++;
+      continue;
+    }
+    // Validate URL to prevent SSRF
+    if (!isValidDomain(site.url)) {
       duplicates++;
       continue;
     }

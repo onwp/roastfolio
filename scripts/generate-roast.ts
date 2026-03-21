@@ -10,7 +10,7 @@ import { posts, sections, screenshots, queue } from "../src/db/schema";
 import { eq, asc, desc } from "drizzle-orm";
 import { RoastOutputSchema } from "../src/types/generation";
 import { slugify } from "../src/lib/utils";
-import { uploadToR2 } from "../src/lib/r2";
+import { uploadToR2, deleteFromR2 } from "../src/lib/r2";
 
 const TEMP_DIR = join(process.cwd(), ".tmp-screenshots");
 
@@ -85,13 +85,14 @@ function parseJsonFromAiOutput(rawOutput: string): unknown {
 
 async function ensureUniqueSlug(baseSlug: string): Promise<string> {
   let slug = baseSlug;
-  let attempt = 0;
-  while (true) {
+  const maxAttempts = 100;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const existing = await db.select({ id: posts.id }).from(posts).where(eq(posts.slug, slug)).limit(1);
     if (existing.length === 0) return slug;
-    attempt++;
-    slug = `${baseSlug}-${attempt}`;
+    slug = `${baseSlug}-${attempt + 1}`;
   }
+  // Fallback with timestamp to guarantee uniqueness
+  return `${baseSlug}-${Date.now().toString(36)}`;
 }
 
 async function main() {
@@ -111,6 +112,7 @@ async function main() {
   const runId = crypto.randomUUID();
   const runDir = join(TEMP_DIR, runId);
 
+  const uploadedR2Keys: string[] = [];
   try {
     await updateStatus(item.id, "screenshotting");
     console.log("Capturing screenshots...");
@@ -126,6 +128,7 @@ async function main() {
         const key = `screenshots/${postId}/${ss.section ?? "fullpage"}_${ss.viewport}.png`;
         try {
           const url = await uploadToR2(key, buf, "image/png");
+          uploadedR2Keys.push(key);
           uploaded.push({ r2Url: url, r2Key: key, viewport: ss.viewport,
             width: ss.viewport === "desktop" ? 1440 : 375, height: ss.viewport === "desktop" ? 900 : 812 });
         } catch (e) { console.warn(`R2 upload failed for ${key}`); }
@@ -173,6 +176,11 @@ async function main() {
   } catch (error) {
     console.error("Generation failed:", error);
     await updateStatus(item.id, "failed", String(error));
+    // Clean up orphaned R2 files on failure
+    if (uploadedR2Keys.length > 0) {
+      console.log("Cleaning up orphaned R2 files...");
+      await Promise.allSettled(uploadedR2Keys.map(key => deleteFromR2(key)));
+    }
   } finally {
     // Only clean up this run's directory, not the entire temp dir
     if (existsSync(runDir)) rmSync(runDir, { recursive: true, force: true });

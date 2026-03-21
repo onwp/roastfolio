@@ -31,3 +31,12 @@ export function formatDate(date: Date | string): string {
 export function escapeLikePattern(search: string): string {
   return search.replace(/%/g, "\\%").replace(/_/g, "\\_");
 }
+
+export function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
