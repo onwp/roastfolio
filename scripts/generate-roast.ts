@@ -58,15 +58,27 @@ async function captureScreenshots(siteUrl: string, runId: string) {
 }
 
 async function generateRoastContent(siteUrl: string): Promise<string> {
-  const prompt = `Analyze the website at https://${siteUrl} and generate a brutally honest design roast. Return ONLY valid JSON with: siteName, score (0-100), severity (barely-singed|mild-burn|medium-roast|heavy-roast|absolute-inferno), siteType (saas|ecommerce|portfolio|agency|blog|landing-page), overallSummary, sections [{name,score,content}], pros [], cons [], suggestions [], colorPalette [], typographyInfo {primaryFont,secondaryFont,notes}. TONE: Gordon Ramsay meets design expert. Savage but specific. Return ONLY JSON.`;
+  const prompt = `IMPORTANT: You MUST respond with ONLY a JSON object. No questions, no commentary, no asking for permission. Generate the JSON immediately.
 
-  const result = execFileSync("claude", ["--print", prompt], {
-    timeout: 300000, maxBuffer: 1024 * 1024, encoding: "utf-8"
+You are a brutally honest design critic (Gordon Ramsay meets UX expert). Generate a savage design roast for the website "${siteUrl}". Use your training data knowledge of this site. If you haven't seen it, use the domain name and typical patterns for that type of site to create a plausible, entertaining roast. DO NOT ask to visit the site. DO NOT ask for tools. Just generate the JSON.
+
+Required JSON structure: {"siteName":"Company Name","score":0-100,"severity":"barely-singed|mild-burn|medium-roast|heavy-roast|absolute-inferno","siteType":"saas|ecommerce|portfolio|agency|blog|landing-page","overallSummary":"2-3 brutal sentences","sections":[{"name":"Hero Section","score":0-100,"content":"detailed critique"},{"name":"Navigation","score":0-100,"content":"critique"},{"name":"CTA Strategy","score":0-100,"content":"critique"},{"name":"Visual Design","score":0-100,"content":"critique"},{"name":"Mobile Experience","score":0-100,"content":"critique"}],"pros":["strength1","strength2","strength3"],"cons":["weakness1","weakness2","weakness3"],"suggestions":["fix1","fix2","fix3","fix4"],"colorPalette":["#hex1","#hex2","#hex3"],"typographyInfo":{"primaryFont":"FontName","secondaryFont":"FontName","notes":"observation"}}
+
+Respond with ONLY the JSON. No markdown fences. No explanation.`;
+
+  const result = execFileSync("claude", [
+    "-p", prompt,
+    "--allowedTools", "",
+  ], {
+    timeout: 300000, maxBuffer: 1024 * 1024 * 5, encoding: "utf-8"
   });
   return result.trim();
 }
 
 function parseJsonFromAiOutput(rawOutput: string): unknown {
+  if (!rawOutput || rawOutput.length < 10) {
+    throw new Error(`AI output too short or empty (${rawOutput.length} chars): ${rawOutput.slice(0, 200)}`);
+  }
   // Try raw output first
   try { return JSON.parse(rawOutput); } catch {}
   // Try extracting from code block
@@ -80,6 +92,8 @@ function parseJsonFromAiOutput(rawOutput: string): unknown {
   if (start !== -1 && end > start) {
     try { return JSON.parse(rawOutput.slice(start, end + 1)); } catch {}
   }
+  // Log the raw output for debugging
+  console.error("Raw AI output (first 500 chars):", rawOutput.slice(0, 500));
   throw new Error("Could not extract valid JSON from AI output");
 }
 
