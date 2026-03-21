@@ -1,42 +1,52 @@
 import { BaseScraper } from "./base-scraper";
 import type { ScrapedSite } from "./types";
 
-export class LandingfolioScraper extends BaseScraper {
-  get sourceName() { return "seed-landingfolio"; }
+/**
+ * godly.website scraper (replaces landingfolio.com which is fully client-rendered).
+ * godly.website serves external links directly in SSR HTML with ?ref=godly params.
+ * Single page gallery — no pagination needed.
+ */
 
-  getPageUrl(page: number): string {
-    return page === 1
-      ? "https://www.landingfolio.com/inspiration/landing-page"
-      : `https://www.landingfolio.com/inspiration/landing-page?page=${page}`;
+const SKIP_DOMAINS = new Set([
+  "godly.website", "twitter.com", "x.com", "facebook.com",
+  "linkedin.com", "github.com", "google.com", "fonts.googleapis.com",
+]);
+
+export class GodlyWebsiteScraper extends BaseScraper {
+  get sourceName() { return "seed-godly"; }
+
+  getPageUrl(_page: number): string {
+    return "https://godly.website";
   }
 
-  getTotalPages(html: string): number {
-    const matches = html.match(/page=(\d+)/g);
-    if (!matches) return 1;
-    const pages = matches.map(m => parseInt(m.match(/(\d+)/)?.[1] || "1"));
-    return Math.max(...pages, 1);
+  getTotalPages(_html: string): number {
+    return 1; // Single page gallery
   }
 
   parsePage(html: string): ScrapedSite[] {
     const sites: ScrapedSite[] = [];
-    const linkPattern = /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*(?:target="_blank"|rel="nofollow")[^>]*>/gi;
     const seen = new Set<string>();
 
-    for (const m of html.matchAll(linkPattern)) {
-      const href = m[1];
-      if (href.includes("landingfolio.com")) continue;
-      if (href.includes("twitter.com") || href.includes("facebook.com")) continue;
-      if (href.includes("linkedin.com") || href.includes("github.com")) continue;
+    const linkPattern = /href="(https?:\/\/[^"]+\?ref=godly[^"]*)"/gi;
+    let match;
+    while ((match = linkPattern.exec(html)) !== null) {
+      const href = match[1];
 
-      const url = this.normalizeUrl(href);
-      if (seen.has(url)) continue;
-      seen.add(url);
+      let domain: string;
+      try {
+        const u = new URL(href);
+        domain = u.hostname.replace(/^www\./, "");
+      } catch {
+        continue;
+      }
 
-      const domain = url.split("/")[0];
+      if (SKIP_DOMAINS.has(domain)) continue;
+      if (seen.has(domain)) continue;
+      seen.add(domain);
+
       const name = domain.split(".")[0];
-
       sites.push({
-        url,
+        url: domain,
         name: name.charAt(0).toUpperCase() + name.slice(1),
         category: "landing-page",
         sourceUrl: this.getPageUrl(1),

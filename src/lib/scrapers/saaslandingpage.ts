@@ -1,6 +1,13 @@
 import { BaseScraper } from "./base-scraper";
 import type { ScrapedSite } from "./types";
 
+const SKIP_DOMAINS = new Set([
+  "saaslandingpage.com", "saasinterface.com",
+  "twitter.com", "x.com", "facebook.com", "linkedin.com",
+  "github.com", "gmpg.org", "fonts.googleapis.com",
+  "webflow.com", "framer.link", "mobbin.com",
+]);
+
 export class SaasLandingPageScraper extends BaseScraper {
   get sourceName() { return "seed-saaslandingpage"; }
 
@@ -19,24 +26,33 @@ export class SaasLandingPageScraper extends BaseScraper {
 
   parsePage(html: string): ScrapedSite[] {
     const sites: ScrapedSite[] = [];
-    const linkPattern = /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>[^<]*<\/a>/gi;
     const seen = new Set<string>();
 
-    for (const m of html.matchAll(linkPattern)) {
-      const href = m[1];
-      if (href.includes("saaslandingpage.com")) continue;
-      if (href.includes("twitter.com") || href.includes("facebook.com")) continue;
-      if (href.includes("linkedin.com") || href.includes("github.com")) continue;
+    // Match all href="https://..." links (any attribute order)
+    const linkPattern = /href="(https?:\/\/[^"]+)"/gi;
+    let match;
+    while ((match = linkPattern.exec(html)) !== null) {
+      const href = match[1];
 
-      const url = this.normalizeUrl(href);
-      if (seen.has(url)) continue;
-      seen.add(url);
+      // Extract domain
+      let domain: string;
+      try {
+        const u = new URL(href);
+        domain = u.hostname.replace(/^www\./, "");
+      } catch {
+        continue;
+      }
 
-      const domain = url.split("/")[0];
+      // Skip known non-site domains and promo links
+      if (SKIP_DOMAINS.has(domain)) continue;
+      if (href.includes("utm_source=slp")) continue;
+
+      if (seen.has(domain)) continue;
+      seen.add(domain);
+
       const name = domain.split(".")[0];
-
       sites.push({
-        url,
+        url: domain,
         name: name.charAt(0).toUpperCase() + name.slice(1),
         category: "saas",
         sourceUrl: this.getPageUrl(1),

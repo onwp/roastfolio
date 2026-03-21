@@ -1,5 +1,5 @@
 import { SaasLandingPageScraper } from "./saaslandingpage";
-import { LandingfolioScraper } from "./landingfolio";
+import { GodlyWebsiteScraper } from "./landingfolio";
 import { LapaNinjaScraper } from "./lapa-ninja";
 import type { BaseScraper } from "./base-scraper";
 import type { ScraperConfig } from "./types";
@@ -8,7 +8,7 @@ export type { ScrapedSite, ScrapeResult, ScraperConfig } from "./types";
 
 const SCRAPERS: Record<string, new (config?: Partial<ScraperConfig>) => BaseScraper> = {
   "saaslandingpage.com": SaasLandingPageScraper,
-  "landingfolio.com": LandingfolioScraper,
+  "godly.website": GodlyWebsiteScraper,
   "lapa.ninja": LapaNinjaScraper,
 };
 

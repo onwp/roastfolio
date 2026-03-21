@@ -5,7 +5,7 @@ import { addBulkToQueue } from "@/actions/queue";
 import { importFromSource, queueScrapedSites } from "@/actions/seed";
 import type { ScrapedSite } from "@/lib/scrapers";
 
-const SOURCES = ["saaslandingpage.com", "landingfolio.com", "lapa.ninja"];
+const SOURCES = ["saaslandingpage.com", "godly.website", "lapa.ninja"];
 
 export default function SeedPage() {
   const [bulkState, bulkAction, bulkPending] = useActionState(
