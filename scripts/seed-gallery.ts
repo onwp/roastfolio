@@ -6,28 +6,32 @@
 import * as fs from "fs";
 import { db } from "../src/db";
 import { queue, posts } from "../src/db/schema";
-import { eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { stripProtocol } from "../src/lib/utils";
 import { getScraper, getAvailableSources } from "../src/lib/scrapers";
 
-async function isDuplicate(url: string): Promise<boolean> {
-  const inQueue = await db.select({ id: queue.id }).from(queue).where(eq(queue.siteUrl, url)).limit(1);
-  if (inQueue.length > 0) return true;
-  const inPosts = await db.select({ id: posts.id }).from(posts).where(eq(posts.siteUrl, url)).limit(1);
-  return inPosts.length > 0;
+async function getDuplicateUrls(urls: string[]): Promise<Set<string>> {
+  if (urls.length === 0) return new Set();
+  const inQueue = await db.select({ siteUrl: queue.siteUrl }).from(queue).where(inArray(queue.siteUrl, urls));
+  const inPosts = await db.select({ siteUrl: posts.siteUrl }).from(posts).where(inArray(posts.siteUrl, urls));
+  return new Set([...inQueue.map(r => r.siteUrl), ...inPosts.map(r => r.siteUrl)]);
 }
 
 async function seedFromList(urls: string[], source: string) {
+  const cleanUrls = urls
+    .map(u => stripProtocol(u.trim()))
+    .filter(u => u && u.includes("."));
+  const existing = await getDuplicateUrls(cleanUrls);
+
   let added = 0, skipped = 0;
-  for (const rawUrl of urls) {
-    const url = stripProtocol(rawUrl.trim());
-    if (!url || !url.includes(".")) { skipped++; continue; }
-    if (await isDuplicate(url)) { skipped++; continue; }
+  for (const url of cleanUrls) {
+    if (existing.has(url)) { skipped++; continue; }
     await db.insert(queue).values({ siteUrl: url, source: `seed-${source}` });
+    existing.add(url);
     added++;
     console.log(`  + ${url}`);
   }
-  return { added, skipped };
+  return { added, skipped: skipped + (urls.length - cleanUrls.length) };
 }
 
 async function main() {
@@ -70,16 +74,19 @@ async function main() {
       console.log(`Errors: ${result.errors.join(", ")}`);
     }
 
-    // Insert into queue with dedup
+    // Insert into queue with batch dedup
+    const siteUrls = result.sites.map(s => s.url);
+    const existing = await getDuplicateUrls(siteUrls);
     let added = 0, skipped = 0;
     for (const site of result.sites) {
-      if (await isDuplicate(site.url)) { skipped++; continue; }
+      if (existing.has(site.url)) { skipped++; continue; }
       await db.insert(queue).values({
         siteUrl: site.url,
         siteName: site.name,
         category: site.category,
         source: site.source,
       });
+      existing.add(site.url);
       added++;
     }
 

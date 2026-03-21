@@ -95,8 +95,14 @@ async function ensureUniqueSlug(baseSlug: string): Promise<string> {
   return `${baseSlug}-${Date.now().toString(36)}`;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function main() {
   const queueId = process.argv[2];
+  if (queueId && !UUID_RE.test(queueId)) {
+    console.error(`Invalid queue ID: ${queueId}`);
+    process.exit(1);
+  }
   console.log("RoastFolio Generation Worker\n================================");
 
   const item = await getQueueItem(queueId);

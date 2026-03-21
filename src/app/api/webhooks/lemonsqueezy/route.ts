@@ -33,10 +33,21 @@ export async function POST(request: NextRequest) {
   switch (eventName) {
     case "subscription_created":
     case "subscription_updated": {
+      // Map LemonSqueezy subscription status to our status
+      const lsStatus = attributes?.status as string | undefined;
+      const statusMap: Record<string, string> = {
+        active: "pro",
+        paused: "paused",
+        past_due: "past_due",
+        unpaid: "past_due",
+        on_trial: "pro",
+      };
+      const subscriptionStatus = statusMap[lsStatus ?? ""] ?? "pro";
+
       const result = await db
         .update(users)
         .set({
-          subscriptionStatus: "pro",
+          subscriptionStatus,
           lemonSqueezyCustomerId: customerId,
           lemonSqueezySubscriptionId: subscriptionId,
           updatedAt: new Date(),
