@@ -33,9 +33,15 @@ export default async function EditPostPage({
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">Edit: {post.siteName}</h1>
         <div className="flex items-center gap-3">
-          <Link href={`/roast/${post.slug}`} className="text-sm text-muted-foreground hover:text-foreground">
-            Preview
-          </Link>
+          {post.status === "published" ? (
+            <Link href={`/roast/${post.slug}`} className="text-sm text-muted-foreground hover:text-foreground">
+              Preview →
+            </Link>
+          ) : (
+            <span className="text-sm text-muted-foreground/50" title="Publish first to preview on public site">
+              Preview (draft)
+            </span>
+          )}
           {post.status === "draft" && (
             <form action={async () => { "use server"; await publishPost(id); }}>
               <button className="rounded-md bg-success/20 text-success px-3 py-1.5 text-sm font-medium hover:bg-success/30">

@@ -5,7 +5,7 @@ import { queue, posts } from "@/db/schema";
 import { inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, isValidDomain } from "@/lib/auth";
-import { getScraper, type ScrapedSite } from "@/lib/scrapers";
+import { getScraper, getAvailableSources, type ScrapedSite } from "@/lib/scrapers";
 
 export async function importFromSource(source: string) {
   try {
@@ -57,6 +57,9 @@ export async function queueScrapedSites(sites: ScrapedSite[]) {
   let queued = 0;
   let duplicates = 0;
 
+  // Validate and sanitize the known source values
+  const validSources = new Set(getAvailableSources().map(s => `seed-${s}`));
+
   for (const site of sites) {
     if (existingUrls.has(site.url)) {
       duplicates++;
@@ -68,14 +71,23 @@ export async function queueScrapedSites(sites: ScrapedSite[]) {
       continue;
     }
 
-    await db.insert(queue).values({
-      siteUrl: site.url,
-      siteName: site.name,
-      category: site.category,
-      source: site.source,
-    });
-    queued++;
-    existingUrls.add(site.url); // prevent dupes within same batch
+    // Sanitize client-supplied fields
+    const safeName = site.name ? site.name.slice(0, 200) : null;
+    const safeCategory = site.category ? site.category.slice(0, 50) : null;
+    const safeSource = validSources.has(site.source) ? site.source : "seed-unknown";
+
+    try {
+      await db.insert(queue).values({
+        siteUrl: site.url,
+        siteName: safeName,
+        category: safeCategory,
+        source: safeSource,
+      });
+      queued++;
+      existingUrls.add(site.url); // prevent dupes within same batch
+    } catch {
+      // Skip individual insert failures (e.g., race condition duplicates)
+    }
   }
 
   revalidatePath("/admin/queue");

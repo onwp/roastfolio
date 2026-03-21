@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/db";
-import { queue } from "@/db/schema";
+import { queue, posts } from "@/db/schema";
 import { revalidatePath } from "next/cache";
 import { stripProtocol } from "@/lib/utils";
 import { eq } from "drizzle-orm";
@@ -23,15 +23,25 @@ export async function triggerGeneration(formData: FormData) {
   }
 
   try {
-    // Check duplicate
-    const existing = await db
+    // Check duplicate in both queue and posts
+    const existingInQueue = await db
       .select({ id: queue.id })
       .from(queue)
       .where(eq(queue.siteUrl, siteUrl))
       .limit(1);
 
-    if (existing.length > 0) {
+    if (existingInQueue.length > 0) {
       return { success: false, error: "Already in queue" };
+    }
+
+    const existingPost = await db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(eq(posts.siteUrl, siteUrl))
+      .limit(1);
+
+    if (existingPost.length > 0) {
+      return { success: false, error: "Already roasted" };
     }
 
     const result = await db

@@ -42,7 +42,9 @@ export function isValidDomain(url: string): boolean {
     !url.match(/^0\d/) &&
     // Block purely numeric hostnames (decimal IPs like 2130706433)
     !url.match(/^\d+$/) &&
-    // Block private/internal ranges
-    !url.match(/^(localhost|127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.)/i)
+    // Block private/internal ranges and cloud metadata endpoints
+    !url.match(/^(localhost|127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.)/i) &&
+    !url.match(/\.(internal|local)$/i) &&
+    !url.match(/^(metadata\.google|instance-data|metadata)/i)
   );
 }
