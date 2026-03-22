@@ -17,8 +17,8 @@ function checkR2(): boolean {
   return !!endpoint && endpoint !== "xxx";
 }
 
-function checkResend(): boolean {
-  const key = process.env.RESEND_API_KEY;
+function checkPostmark(): boolean {
+  const key = process.env.POSTMARK_API_KEY;
   return !!key && key !== "xxx";
 }
 
@@ -30,13 +30,13 @@ function checkLemonSqueezy(): boolean {
 export default async function HealthPage() {
   const dbOk = await checkDb();
   const r2Ok = checkR2();
-  const resendOk = checkResend();
+  const postmarkOk = checkPostmark();
   const lsOk = checkLemonSqueezy();
 
   const checks = [
     { name: "PostgreSQL", ok: dbOk },
     { name: "Cloudflare R2", ok: r2Ok },
-    { name: "Resend", ok: resendOk },
+    { name: "Postmark", ok: postmarkOk },
     { name: "Lemon Squeezy", ok: lsOk },
   ];
 
