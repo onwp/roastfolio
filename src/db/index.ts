@@ -1,14 +1,14 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
+import { env } from "@/lib/env";
 
-let _db: ReturnType<typeof drizzle> | null = null;
+type DrizzleDb = ReturnType<typeof drizzle<typeof schema>>;
 
-function createDb() {
-  if (!process.env.DATABASE_URL) {
-    throw new Error("DATABASE_URL environment variable is required");
-  }
-  const client = postgres(process.env.DATABASE_URL, {
+let cached: DrizzleDb | null = null;
+
+function createDb(): DrizzleDb {
+  const client = postgres(env().DATABASE_URL, {
     max: 10,
     idle_timeout: 20,
     connect_timeout: 10,
@@ -16,9 +16,13 @@ function createDb() {
   return drizzle(client, { schema });
 }
 
-export const db = new Proxy({} as ReturnType<typeof drizzle>, {
+/**
+ * Lazy-initialized drizzle client. Access via a Proxy so importing this
+ * module during `next build` doesn't open a real DB connection.
+ */
+export const db = new Proxy({} as DrizzleDb, {
   get(_, prop) {
-    if (!_db) _db = createDb();
-    return (_db as unknown as Record<string | symbol, unknown>)[prop];
+    if (!cached) cached = createDb();
+    return Reflect.get(cached, prop);
   },
 });

@@ -17,39 +17,53 @@ export default async function EditPostPage({
   const { id } = await params;
   if (!isValidUUID(id)) notFound();
 
-  let post;
-  let postSections;
-  try {
-    const result = await db.select().from(posts).where(eq(posts.id, id)).limit(1);
-    post = result[0];
-    if (!post) notFound();
-    postSections = await db.select().from(sections).where(eq(sections.postId, id)).orderBy(asc(sections.displayOrder));
-  } catch {
-    notFound();
-  }
+  const [postRow] = await db.select().from(posts).where(eq(posts.id, id)).limit(1);
+  if (!postRow) notFound();
+
+  const postSections = await db
+    .select()
+    .from(sections)
+    .where(eq(sections.postId, id))
+    .orderBy(asc(sections.displayOrder));
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Edit: {post.siteName}</h1>
+        <h1 className="text-2xl font-bold">Edit: {postRow.siteName}</h1>
         <div className="flex items-center gap-3">
-          {post.status === "published" ? (
-            <Link href={`/roast/${post.slug}`} className="text-sm text-muted-foreground hover:text-foreground">
+          {postRow.status === "published" ? (
+            <Link
+              href={`/roast/${postRow.slug}`}
+              className="text-sm text-muted-foreground hover:text-foreground"
+            >
               Preview →
             </Link>
           ) : (
-            <span className="text-sm text-muted-foreground/50" title="Publish first to preview on public site">
+            <span
+              className="text-sm text-muted-foreground/50"
+              title="Publish first to preview on public site"
+            >
               Preview (draft)
             </span>
           )}
-          {post.status === "draft" && (
-            <form action={async () => { "use server"; await publishPost(id); }}>
+          {postRow.status === "draft" && (
+            <form
+              action={async () => {
+                "use server";
+                await publishPost(id);
+              }}
+            >
               <button className="rounded-md bg-success/20 text-success px-3 py-1.5 text-sm font-medium hover:bg-success/30">
                 Publish
               </button>
             </form>
           )}
-          <form action={async () => { "use server"; await deletePost(id); }}>
+          <form
+            action={async () => {
+              "use server";
+              await deletePost(id);
+            }}
+          >
             <button className="rounded-md bg-destructive/20 text-destructive px-3 py-1.5 text-sm font-medium hover:bg-destructive/30">
               Delete
             </button>
@@ -59,16 +73,16 @@ export default async function EditPostPage({
 
       <EditPostForm
         post={{
-          id: post.id,
-          siteName: post.siteName,
-          siteUrl: post.siteUrl,
-          score: post.score,
-          severity: post.severity,
-          siteType: post.siteType,
-          overallSummary: post.overallSummary,
-          pros: post.pros as string[] | null,
-          cons: post.cons as string[] | null,
-          suggestions: post.suggestions as string[] | null,
+          id: postRow.id,
+          siteName: postRow.siteName,
+          siteUrl: postRow.siteUrl,
+          score: postRow.score,
+          severity: postRow.severity,
+          siteType: postRow.siteType,
+          overallSummary: postRow.overallSummary,
+          pros: postRow.pros,
+          cons: postRow.cons,
+          suggestions: postRow.suggestions,
         }}
         sections={postSections.map((s) => ({
           id: s.id,

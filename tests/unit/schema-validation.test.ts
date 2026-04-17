@@ -53,7 +53,8 @@ describe("RoastOutputSchema", () => {
   });
 
   it("rejects missing required fields", () => {
-    const { siteName, ...missing } = validOutput;
+    const { siteName: _siteName, ...missing } = validOutput;
+    void _siteName;
     const result = RoastOutputSchema.safeParse(missing);
     expect(result.success).toBe(false);
   });

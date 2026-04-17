@@ -1,12 +1,13 @@
 "use client";
 
+import { ActionButton } from "./action-button";
 import { ConfirmButton } from "./confirm-button";
 import { deletePost, publishPost, unpublishPost } from "@/actions/posts";
 
 export function PostDeleteButton({ postId }: { postId: string }) {
   return (
     <ConfirmButton
-      action={async () => { await deletePost(postId); }}
+      action={() => deletePost(postId)}
       label="Delete"
       confirmLabel="Yes, delete"
     />
@@ -15,22 +16,22 @@ export function PostDeleteButton({ postId }: { postId: string }) {
 
 export function PostPublishButton({ postId }: { postId: string }) {
   return (
-    <button
-      onClick={async () => { await publishPost(postId); }}
+    <ActionButton
+      action={() => publishPost(postId)}
+      label="Publish"
+      pendingLabel="Publishing…"
       className="text-xs text-green-400 hover:underline"
-    >
-      Publish
-    </button>
+    />
   );
 }
 
 export function PostUnpublishButton({ postId }: { postId: string }) {
   return (
-    <button
-      onClick={async () => { await unpublishPost(postId); }}
+    <ActionButton
+      action={() => unpublishPost(postId)}
+      label="Unpublish"
+      pendingLabel="Unpublishing…"
       className="text-xs text-yellow-400 hover:underline"
-    >
-      Unpublish
-    </button>
+    />
   );
 }

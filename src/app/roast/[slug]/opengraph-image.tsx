@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { notFound } from "next/navigation";
 import { getPostBySlug } from "@/db/queries/posts";
 import { scoreToColor } from "@/lib/score-utils";
 import { SEVERITY_LABELS, type Severity } from "@/lib/constants";
@@ -14,23 +15,13 @@ export default async function OgImage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  const post = await getPostBySlug(slug);
+  if (!post) notFound();
 
-  let siteName = "Unknown Site";
-  let score = 50;
-  let severity: Severity = "medium-roast";
-
-  try {
-    const post = await getPostBySlug(slug);
-    if (post) {
-      siteName = post.siteName;
-      score = post.score;
-      severity = post.severity as Severity;
-    }
-  } catch {
-    // Use defaults
-  }
-
+  const { score, siteName } = post;
+  const severity = post.severity as Severity;
   const color = scoreToColor(score);
+  const severityLabel = SEVERITY_LABELS[severity] ?? severity;
 
   return new ImageResponse(
     (
@@ -46,7 +37,6 @@ export default async function OgImage({
           fontFamily: "system-ui, sans-serif",
         }}
       >
-        {/* Logo */}
         <div
           style={{
             position: "absolute",
@@ -61,7 +51,6 @@ export default async function OgImage({
           <span style={{ color: "#fafafa" }}>folio</span>
         </div>
 
-        {/* Score */}
         <div
           style={{
             display: "flex",
@@ -71,7 +60,7 @@ export default async function OgImage({
             height: 160,
             borderRadius: "50%",
             border: `4px solid ${color}`,
-            color: color,
+            color,
             fontSize: 72,
             fontWeight: 800,
             fontFamily: "monospace",
@@ -81,7 +70,6 @@ export default async function OgImage({
           {score}
         </div>
 
-        {/* Site name */}
         <div
           style={{
             fontSize: 48,
@@ -93,17 +81,16 @@ export default async function OgImage({
           {siteName}
         </div>
 
-        {/* Severity */}
         <div
           style={{
             fontSize: 20,
             fontWeight: 600,
-            color: color,
+            color,
             textTransform: "uppercase",
             letterSpacing: "0.1em",
           }}
         >
-          {SEVERITY_LABELS[severity]}
+          {severityLabel}
         </div>
       </div>
     ),

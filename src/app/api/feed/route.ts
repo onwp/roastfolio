@@ -1,15 +1,12 @@
 import { getPublishedPosts } from "@/db/queries/posts";
 import { escapeXml } from "@/lib/utils";
+import { env } from "@/lib/env";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-
-  let posts: Awaited<ReturnType<typeof getPublishedPosts>> = [];
-  try {
-    posts = await getPublishedPosts({ sort: "date-desc", limit: 50 });
-  } catch {
-    posts = [];
-  }
+  const appUrl = env().NEXT_PUBLIC_APP_URL;
+  const posts = await getPublishedPosts({ sort: "date-desc", limit: 50 });
 
   const items = posts
     .map(
@@ -18,7 +15,7 @@ export async function GET() {
       <title>${escapeXml(post.siteName)} Design Roast — Score: ${post.score}/100</title>
       <link href="${appUrl}/roast/${escapeXml(post.slug)}" rel="alternate"/>
       <id>${appUrl}/roast/${escapeXml(post.slug)}</id>
-      <updated>${post.publishedAt ? new Date(post.publishedAt).toISOString() : new Date(post.createdAt).toISOString()}</updated>
+      <updated>${(post.publishedAt ?? post.createdAt).toISOString()}</updated>
       <summary>${escapeXml(post.overallSummary.slice(0, 300))}</summary>
     </entry>`
     )
@@ -42,4 +39,3 @@ export async function GET() {
     },
   });
 }
-
