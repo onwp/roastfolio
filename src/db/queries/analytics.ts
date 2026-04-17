@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { posts, queue } from "@/db/schema";
-import { eq, sql, and, gte } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 export async function getDashboardStats() {
   const [publishedCount, queueCount, failedCount, totalViews] =

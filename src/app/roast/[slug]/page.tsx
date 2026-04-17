@@ -1,4 +1,6 @@
 import Link from "next/link";
+import Image from "next/image";
+import { notFound } from "next/navigation";
 import { ScoreBadge } from "@/components/roast/score-badge";
 import { SeverityBadge } from "@/components/roast/severity-badge";
 import { Header } from "@/components/shared/header";
@@ -7,19 +9,27 @@ import { JsonLd } from "@/components/shared/json-ld";
 import {
   getPostBySlug,
   getPostSections,
+  getPostScreenshots,
   getAllPublishedSlugs,
   getRelatedPosts,
   incrementViewCount,
 } from "@/db/queries/posts";
 import { formatDate } from "@/lib/utils";
 import type { Severity } from "@/lib/constants";
+import { env } from "@/lib/env";
 import type { Metadata } from "next";
 
+export const dynamic = "force-dynamic";
+
 export async function generateStaticParams() {
+  // Build-time hint only. The page is `force-dynamic`, so returning an empty
+  // list when the DB is unreachable (cold build, no migrations yet) is safe —
+  // every route still renders on demand.
   try {
     const slugs = await getAllPublishedSlugs();
     return slugs.map((s) => ({ slug: s.slug }));
-  } catch {
+  } catch (err) {
+    console.warn("generateStaticParams: DB unavailable, skipping:", err);
     return [];
   }
 }
@@ -30,8 +40,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const post = await getPostBySlug(slug).catch(() => null);
-
+  const post = await getPostBySlug(slug);
   if (!post) return { title: "Roast Not Found" };
 
   return {
@@ -53,29 +62,38 @@ export default async function RoastPage({
 }) {
   const { slug } = await params;
 
-  let dbPost: Awaited<ReturnType<typeof getPostBySlug>> | null = null;
-  let dbAvailable = true;
-  try {
-    dbPost = await getPostBySlug(slug);
-  } catch {
-    dbAvailable = false;
+  const post = await getPostBySlug(slug);
+  if (!post) notFound();
+
+  const [postSections, postScreenshots, relatedPosts] = await Promise.all([
+    getPostSections(post.id),
+    getPostScreenshots(post.id),
+    getRelatedPosts(slug, post.siteType),
+  ]);
+
+  // Fire-and-forget view count bump. Failures shouldn't block rendering and
+  // losing an occasional view to a DB hiccup is acceptable.
+  void incrementViewCount(post.id).catch((err) => {
+    console.warn("incrementViewCount failed:", err);
+  });
+
+  const heroShot =
+    postScreenshots.find(
+      (s) => s.sectionId === null && s.viewport === "desktop"
+    ) ??
+    postScreenshots.find((s) => s.sectionId === null) ??
+    postScreenshots[0] ??
+    null;
+
+  const sectionScreenshots = new Map<string, (typeof postScreenshots)[number]>();
+  for (const shot of postScreenshots) {
+    if (shot.sectionId && !sectionScreenshots.has(shot.sectionId)) {
+      sectionScreenshots.set(shot.sectionId, shot);
+    }
   }
 
-  if (!dbPost && dbAvailable) {
-    const { notFound } = await import("next/navigation");
-    notFound();
-  }
-  const post = dbPost ?? SAMPLE_ROAST;
-  const postSections = dbPost
-    ? await getPostSections(dbPost.id).catch(() => SAMPLE_ROAST.sections)
-    : SAMPLE_ROAST.sections;
-  const relatedPosts = dbPost
-    ? await getRelatedPosts(slug, dbPost.siteType).catch(() => [])
-    : [];
-
-  if (dbPost) {
-    incrementViewCount(dbPost.id).catch(() => {});
-  }
+  const appUrl = env().NEXT_PUBLIC_APP_URL;
+  const shareUrl = `${appUrl}/roast/${slug}`;
 
   const jsonLdData = {
     "@context": "https://schema.org",
@@ -83,11 +101,14 @@ export default async function RoastPage({
     headline: `${post.siteName} Design Roast — Score: ${post.score}/100`,
     description: post.overallSummary.slice(0, 160),
     author: { "@type": "Organization", name: "RoastFolio" },
-    datePublished: post.publishedAt
-      ? new Date(post.publishedAt).toISOString()
-      : new Date(post.createdAt).toISOString(),
+    datePublished: (post.publishedAt ?? post.createdAt).toISOString(),
     publisher: { "@type": "Organization", name: "RoastFolio" },
+    image: heroShot?.r2Url,
   };
+
+  const pros = post.pros ?? [];
+  const cons = post.cons ?? [];
+  const suggestions = post.suggestions ?? [];
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -104,8 +125,7 @@ export default async function RoastPage({
             ← Back to Gallery
           </Link>
 
-          {/* Score Hero */}
-          <div className="text-center mb-10">
+          <header className="text-center mb-10">
             <h1 className="text-3xl font-bold mb-1">{post.siteName}</h1>
             <p className="text-muted-foreground font-mono text-sm mb-4">
               {post.siteUrl}
@@ -116,18 +136,26 @@ export default async function RoastPage({
             <SeverityBadge severity={post.severity as Severity} />
             <p className="mt-3 text-xs text-muted-foreground">
               <span className="capitalize">{post.siteType}</span> ·{" "}
-              {post.publishedAt
-                ? formatDate(post.publishedAt)
-                : formatDate(post.createdAt)}
+              {formatDate(post.publishedAt ?? post.createdAt)}
             </p>
-          </div>
+          </header>
 
-          {/* Full-page screenshot placeholder */}
-          <div className="rounded-lg border border-border bg-muted/50 h-64 flex items-center justify-center text-muted-foreground text-sm mb-10">
-            Full-page screenshot will appear here
-          </div>
+          {heroShot ? (
+            <figure className="mb-10">
+              <div className="relative w-full overflow-hidden rounded-lg border border-border bg-muted/40">
+                <Image
+                  src={heroShot.r2Url}
+                  alt={heroShot.altText ?? `${post.siteName} full-page screenshot`}
+                  width={heroShot.width}
+                  height={heroShot.height}
+                  sizes="(min-width: 768px) 768px, 100vw"
+                  className="h-auto w-full"
+                  priority
+                />
+              </div>
+            </figure>
+          ) : null}
 
-          {/* Overall Summary */}
           <section className="mb-10">
             <h2 className="text-xl font-bold mb-4">Overall Summary</h2>
             <p className="text-muted-foreground leading-relaxed">
@@ -135,35 +163,47 @@ export default async function RoastPage({
             </p>
           </section>
 
-          {/* Section-by-section */}
-          {postSections.map((section, i) => (
-            <section key={i} className="mb-10">
-              <div className="flex items-center gap-3 mb-4">
-                <h2 className="text-xl font-bold">{section.name}</h2>
-                {section.score != null && (
-                  <ScoreBadge score={section.score} size="sm" />
-                )}
-              </div>
-              <div className="rounded-lg border border-border bg-muted/50 h-40 flex items-center justify-center text-muted-foreground text-sm mb-4">
-                {section.name} screenshot
-              </div>
-              <p className="text-muted-foreground leading-relaxed">
-                {section.content}
-              </p>
-            </section>
-          ))}
+          {postSections.map((section) => {
+            const shot = sectionScreenshots.get(section.id);
+            return (
+              <section key={section.id} className="mb-10">
+                <div className="flex items-center gap-3 mb-4">
+                  <h2 className="text-xl font-bold">{section.name}</h2>
+                  {section.score != null && (
+                    <ScoreBadge score={section.score} size="sm" />
+                  )}
+                </div>
+                {shot ? (
+                  <div className="relative w-full overflow-hidden rounded-lg border border-border bg-muted/40 mb-4">
+                    <Image
+                      src={shot.r2Url}
+                      alt={shot.altText ?? `${post.siteName} ${section.name}`}
+                      width={shot.width}
+                      height={shot.height}
+                      sizes="(min-width: 768px) 768px, 100vw"
+                      className="h-auto w-full"
+                    />
+                  </div>
+                ) : null}
+                <p className="text-muted-foreground leading-relaxed">
+                  {section.content}
+                </p>
+              </section>
+            );
+          })}
 
-          {/* Pros & Cons */}
           <div className="grid sm:grid-cols-2 gap-6 mb-10">
             <div>
               <h2 className="text-xl font-bold mb-4 text-success">Pros</h2>
               <ul className="space-y-2">
-                {((post.pros as string[] | null) ?? []).map((pro, i) => (
+                {pros.map((pro, i) => (
                   <li
-                    key={i}
+                    key={`pro-${i}`}
                     className="flex gap-2 text-sm text-muted-foreground"
                   >
-                    <span className="text-success shrink-0">✓</span>
+                    <span className="text-success shrink-0" aria-hidden>
+                      ✓
+                    </span>
                     {pro}
                   </li>
                 ))}
@@ -172,12 +212,14 @@ export default async function RoastPage({
             <div>
               <h2 className="text-xl font-bold mb-4 text-destructive">Cons</h2>
               <ul className="space-y-2">
-                {((post.cons as string[] | null) ?? []).map((con, i) => (
+                {cons.map((con, i) => (
                   <li
-                    key={i}
+                    key={`con-${i}`}
                     className="flex gap-2 text-sm text-muted-foreground"
                   >
-                    <span className="text-destructive shrink-0">✗</span>
+                    <span className="text-destructive shrink-0" aria-hidden>
+                      ✗
+                    </span>
                     {con}
                   </li>
                 ))}
@@ -185,19 +227,22 @@ export default async function RoastPage({
             </div>
           </div>
 
-          {/* Suggestions */}
-          <section className="mb-10">
-            <h2 className="text-xl font-bold mb-4">Improvement Suggestions</h2>
-            <ol className="space-y-2 list-decimal list-inside">
-              {((post.suggestions as string[] | null) ?? []).map((suggestion, i) => (
-                <li key={i} className="text-sm text-muted-foreground">
-                  {suggestion}
-                </li>
-              ))}
-            </ol>
-          </section>
+          {suggestions.length > 0 ? (
+            <section className="mb-10">
+              <h2 className="text-xl font-bold mb-4">Improvement Suggestions</h2>
+              <ol className="space-y-2 list-decimal list-inside">
+                {suggestions.map((suggestion, i) => (
+                  <li
+                    key={`sugg-${i}`}
+                    className="text-sm text-muted-foreground"
+                  >
+                    {suggestion}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
 
-          {/* AI Disclosure */}
           <div className="rounded-lg border border-border bg-muted/30 p-4 mb-10">
             <p className="text-xs text-muted-foreground">
               This analysis was generated by AI and focuses on design patterns,
@@ -206,19 +251,22 @@ export default async function RoastPage({
             </p>
           </div>
 
-          {/* Share */}
           <div className="flex items-center justify-center gap-4 text-sm text-muted-foreground mb-10">
             <a
-              href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${post.siteName} got a ${post.score}/100 on RoastFolio`)}&url=${encodeURIComponent(`${process.env.NEXT_PUBLIC_APP_URL || ""}/roast/${slug}`)}`}
+              href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(
+                `${post.siteName} got a ${post.score}/100 on RoastFolio`
+              )}&url=${encodeURIComponent(shareUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-foreground transition-colors"
             >
               Share on X
             </a>
-            <span>·</span>
+            <span aria-hidden>·</span>
             <a
-              href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(`${process.env.NEXT_PUBLIC_APP_URL || ""}/roast/${slug}`)}`}
+              href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
+                shareUrl
+              )}`}
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-foreground transition-colors"
@@ -227,8 +275,7 @@ export default async function RoastPage({
             </a>
           </div>
 
-          {/* Related Roasts */}
-          {relatedPosts && relatedPosts.length > 0 && (
+          {relatedPosts.length > 0 ? (
             <section>
               <h2 className="text-xl font-bold mb-4">Related Roasts</h2>
               <div className="grid sm:grid-cols-2 gap-4">
@@ -253,7 +300,7 @@ export default async function RoastPage({
                 ))}
               </div>
             </section>
-          )}
+          ) : null}
         </article>
       </main>
 
@@ -261,37 +308,3 @@ export default async function RoastPage({
     </div>
   );
 }
-
-const SAMPLE_ROAST = {
-  id: "sample",
-  siteName: "Notion",
-  siteUrl: "notion.so",
-  score: 41,
-  severity: "heavy-roast",
-  siteType: "saas",
-  publishedAt: new Date("2026-03-18"),
-  createdAt: new Date("2026-03-18"),
-  overallSummary:
-    "Notion's landing page is a masterclass in trying to say everything at once and ending up saying nothing. With 4 competing CTAs, a hero headline that could belong to any productivity app, and a navigation bar that's basically a table of contents for a novel nobody asked to read — this page commits every sin in the conversion playbook while somehow still looking clean enough to get away with it.",
-  pros: [
-    "Clean, minimal visual design with excellent whitespace",
-    "Testimonials section is genuinely well-executed with real names and companies",
-    "Page load performance is excellent — sub-2-second LCP",
-  ],
-  cons: [
-    "Hero headline is vague and undifferentiated",
-    "4 competing CTAs above the fold create decision paralysis",
-    "Mega-menu navigation is overly complex for the user's primary goal",
-  ],
-  suggestions: [
-    "Reduce hero CTAs to one primary action — 'Get Notion Free'",
-    "Move social proof (customer logos) above the fold",
-    "Simplify navigation to 5 items max — hide the rest under a 'More' menu",
-    "Make the pricing page link prominent — users who want to pay shouldn't have to hunt",
-  ],
-  sections: [
-    { name: "Hero Section", score: 35, content: "Your hero headline is fighting 4 competing CTAs for attention." },
-    { name: "Navigation", score: 52, content: "A mega-menu this dense belongs in 2015." },
-    { name: "CTA Strategy", score: 28, content: "Four CTAs above the fold. This isn't a call to action — it's a call to confusion." },
-  ],
-};

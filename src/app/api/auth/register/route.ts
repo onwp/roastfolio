@@ -1,41 +1,61 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { auth } from "@/lib/better-auth";
+import { createRateLimiter, getClientIp } from "@/lib/rate-limit";
+
+const registerLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 10,
+});
+
+const registerSchema = z.object({
+  email: z.string().email().max(254),
+  password: z.string().min(8).max(128),
+  name: z.string().trim().min(0).max(120).optional(),
+});
 
 export async function POST(request: NextRequest) {
+  const ip = getClientIp(request.headers);
+  registerLimiter.record(ip);
+  if (registerLimiter.check(ip)) {
+    return NextResponse.json(
+      { error: "Too many signup attempts. Try again later." },
+      { status: 429 }
+    );
+  }
+
+  let rawBody: unknown;
   try {
-    const body = await request.json();
-    const { email, password, name } = body;
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
 
-    if (!email || !password) {
-      return NextResponse.json(
-        { error: "Email and password are required" },
-        { status: 400 }
-      );
-    }
+  const parsed = registerSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error:
+          parsed.error.issues[0]?.message ?? "Email and password are required",
+      },
+      { status: 400 }
+    );
+  }
 
-    if (typeof password !== "string" || password.length < 8) {
-      return NextResponse.json(
-        { error: "Password must be at least 8 characters" },
-        { status: 400 }
-      );
-    }
-
-    // Use better-auth's internal API to create the user
+  try {
     const response = await auth.api.signUpEmail({
       body: {
-        email,
-        password,
-        name: name || "",
+        email: parsed.data.email,
+        password: parsed.data.password,
+        name: parsed.data.name ?? "",
       },
     });
-
     if (!response) {
       return NextResponse.json(
         { error: "Registration failed" },
         { status: 500 }
       );
     }
-
     return NextResponse.json({ success: true }, { status: 201 });
   } catch (error) {
     const message =

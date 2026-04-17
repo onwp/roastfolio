@@ -151,7 +151,7 @@ async function main() {
           uploadedR2Keys.push(key);
           uploaded.push({ r2Url: url, r2Key: key, viewport: ss.viewport,
             width: ss.viewport === "desktop" ? 1440 : 375, height: ss.viewport === "desktop" ? 900 : 812 });
-        } catch (e) { console.warn(`R2 upload failed for ${key}`); }
+        } catch (err) { console.warn(`R2 upload failed for ${key}:`, err instanceof Error ? err.message : err); }
       }
     }
 

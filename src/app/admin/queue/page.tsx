@@ -1,15 +1,14 @@
 import { getQueueItems } from "@/db/queries/queue";
-import { QueueDeleteButton, QueueRetryButton } from "@/components/admin/queue-actions";
+import {
+  QueueDeleteButton,
+  QueueRetryButton,
+} from "@/components/admin/queue-actions";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
 export default async function QueuePage() {
-  let items: Awaited<ReturnType<typeof getQueueItems>> = [];
-  try {
-    items = await getQueueItems();
-  } catch {
-    // DB not connected
-  }
+  const items = await getQueueItems();
 
   return (
     <div>
@@ -23,13 +22,13 @@ export default async function QueuePage() {
         {items.length === 0 ? (
           <div className="p-6 text-center text-sm text-muted-foreground">
             Queue is empty. Add domains from{" "}
-            <a href="/admin/new" className="text-accent hover:underline">
+            <Link href="/admin/new" className="text-accent hover:underline">
               New Roast
-            </a>{" "}
+            </Link>{" "}
             or{" "}
-            <a href="/admin/seed" className="text-accent hover:underline">
+            <Link href="/admin/seed" className="text-accent hover:underline">
               Seed
-            </a>
+            </Link>
             .
           </div>
         ) : (

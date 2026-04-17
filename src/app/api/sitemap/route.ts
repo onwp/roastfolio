@@ -1,16 +1,13 @@
 import { getAllPublishedSlugs } from "@/db/queries/posts";
 import { CATEGORIES } from "@/lib/constants";
 import { escapeXml } from "@/lib/utils";
+import { env } from "@/lib/env";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-
-  let slugs: { slug: string }[] = [];
-  try {
-    slugs = await getAllPublishedSlugs();
-  } catch {
-    slugs = [];
-  }
+  const appUrl = env().NEXT_PUBLIC_APP_URL;
+  const slugs = await getAllPublishedSlugs();
 
   const postUrls = slugs
     .map(

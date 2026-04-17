@@ -2,19 +2,18 @@ import { db } from "@/db";
 import { posts } from "@/db/schema";
 import { desc } from "drizzle-orm";
 import { ScoreBadge } from "@/components/roast/score-badge";
-import { PostDeleteButton, PostPublishButton, PostUnpublishButton } from "@/components/admin/post-actions";
+import {
+  PostDeleteButton,
+  PostPublishButton,
+  PostUnpublishButton,
+} from "@/components/admin/post-actions";
 import Link from "next/link";
 import { formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 export default async function PublishedPage() {
-  let allPosts: (typeof posts.$inferSelect)[] = [];
-  try {
-    allPosts = await db.select().from(posts).orderBy(desc(posts.createdAt));
-  } catch {
-    // DB not connected
-  }
+  const allPosts = await db.select().from(posts).orderBy(desc(posts.createdAt));
 
   return (
     <div>

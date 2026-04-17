@@ -1,17 +1,21 @@
 import { Header } from "@/components/shared/header";
 import { Footer } from "@/components/shared/footer";
-import { ScoreBadge } from "@/components/roast/score-badge";
-import { SeverityBadge } from "@/components/roast/severity-badge";
-import { getPublishedPosts } from "@/db/queries/posts";
-import { CATEGORIES, type SiteType, type Severity } from "@/lib/constants";
-import Link from "next/link";
+import { RoastCard } from "@/components/roast/roast-card";
+import { getPublishedPostsWithThumbnails } from "@/db/queries/posts";
+import { CATEGORIES, type SiteType, SITE_TYPES } from "@/lib/constants";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return CATEGORIES.filter((c) => c.slug !== "all").map((c) => ({
     category: c.slug,
   }));
+}
+
+function findCategory(slug: string) {
+  return CATEGORIES.find((c) => c.slug === slug && c.slug !== "all");
 }
 
 export async function generateMetadata({
@@ -20,7 +24,7 @@ export async function generateMetadata({
   params: Promise<{ category: string }>;
 }): Promise<Metadata> {
   const { category } = await params;
-  const cat = CATEGORIES.find((c) => c.slug === category);
+  const cat = findCategory(category);
   if (!cat) return { title: "Category Not Found" };
 
   return {
@@ -35,16 +39,15 @@ export default async function CategoryPage({
   params: Promise<{ category: string }>;
 }) {
   const { category } = await params;
-
-  const cat = CATEGORIES.find((c) => c.slug === category);
+  const cat = findCategory(category);
   if (!cat) notFound();
 
-  let roasts: Awaited<ReturnType<typeof getPublishedPosts>> = [];
-  try {
-    roasts = await getPublishedPosts({ category: category as SiteType });
-  } catch {
-    roasts = [];
-  }
+  const siteType = (SITE_TYPES as readonly string[]).includes(cat.slug)
+    ? (cat.slug as SiteType)
+    : undefined;
+  if (!siteType) notFound();
+
+  const roasts = await getPublishedPostsWithThumbnails({ category: siteType });
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -61,34 +64,7 @@ export default async function CategoryPage({
           ) : (
             <div className="space-y-4">
               {roasts.map((roast) => (
-                <Link
-                  key={roast.id}
-                  href={`/roast/${roast.slug}`}
-                  aria-label={`View roast of ${roast.siteName}, score ${roast.score}`}
-                  className="flex flex-col sm:flex-row gap-4 sm:gap-6 rounded-lg border border-border bg-card p-4 hover:border-accent/30 transition-colors"
-                >
-                  <div className="flex flex-row sm:flex-col items-center gap-3 shrink-0 w-full sm:w-32">
-                    <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-xs font-bold text-muted-foreground">
-                      {roast.siteName?.[0] ?? "?"}
-                    </div>
-                    <div className="text-center">
-                      <div className="font-semibold text-sm">{roast.siteName}</div>
-                      <div className="text-xs text-muted-foreground">{roast.siteUrl}</div>
-                    </div>
-                    <ScoreBadge score={roast.score} size="md" />
-                    <SeverityBadge severity={roast.severity as Severity} />
-                  </div>
-                  <div className="flex-1 flex items-center gap-3 overflow-x-auto">
-                    {[1, 2, 3, 4, 5].map((i) => (
-                      <div
-                        key={i}
-                        className="shrink-0 h-48 w-32 rounded-md bg-muted/50 border border-border animate-pulse"
-                      >
-                        <div className="h-full w-full animate-pulse rounded-md bg-muted/30" />
-                      </div>
-                    ))}
-                  </div>
-                </Link>
+                <RoastCard key={roast.id} roast={roast} />
               ))}
             </div>
           )}

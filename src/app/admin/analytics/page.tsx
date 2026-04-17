@@ -5,19 +5,11 @@ import { ScoreBadge } from "@/components/roast/score-badge";
 export const dynamic = "force-dynamic";
 
 export default async function AnalyticsPage() {
-  let pipeline = { total: 0, published: 0, queued: 0, failed: 0, successRate: 0 };
-  let avgScore = 0;
-  let topPosts: Awaited<ReturnType<typeof getTopPostsByViews>> = [];
-
-  try {
-    [pipeline, avgScore, topPosts] = await Promise.all([
-      getPipelineStats(),
-      getAverageScore(),
-      getTopPostsByViews(20),
-    ]);
-  } catch {
-    // DB not connected
-  }
+  const [pipeline, avgScore, topPosts] = await Promise.all([
+    getPipelineStats(),
+    getAverageScore(),
+    getTopPostsByViews(20),
+  ]);
 
   return (
     <div>
@@ -29,7 +21,10 @@ export default async function AnalyticsPage() {
           { label: "Avg Score", value: avgScore || "—" },
           { label: "Success Rate", value: `${pipeline.successRate}%` },
         ].map((stat) => (
-          <div key={stat.label} className="rounded-lg border border-border bg-card p-6">
+          <div
+            key={stat.label}
+            className="rounded-lg border border-border bg-card p-6"
+          >
             <p className="text-sm text-muted-foreground">{stat.label}</p>
             <p className="mt-1 text-3xl font-bold font-mono">{stat.value}</p>
           </div>
@@ -47,13 +42,20 @@ export default async function AnalyticsPage() {
         ) : (
           <div className="divide-y divide-border">
             {topPosts.map((post, i) => (
-              <div key={post.id} className="flex items-center justify-between px-6 py-3">
+              <div
+                key={post.id}
+                className="flex items-center justify-between px-6 py-3"
+              >
                 <div className="flex items-center gap-3">
-                  <span className="text-xs text-muted-foreground w-6">#{i + 1}</span>
+                  <span className="text-xs text-muted-foreground w-6">
+                    #{i + 1}
+                  </span>
                   <ScoreBadge score={post.score} size="sm" />
                   <div>
                     <div className="text-sm font-medium">{post.siteName}</div>
-                    <div className="text-xs text-muted-foreground">{post.siteUrl}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {post.siteUrl}
+                    </div>
                   </div>
                 </div>
                 <div className="text-sm font-mono">{post.viewCount} views</div>

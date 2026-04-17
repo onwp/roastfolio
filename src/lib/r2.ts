@@ -3,31 +3,51 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
+import { env } from "@/lib/env";
 
-function getEnvOrThrow(key: string): string {
-  const val = process.env[key];
-  if (!val) throw new Error(`${key} environment variable is required`);
-  return val;
-}
+type R2Handle = {
+  s3: S3Client;
+  bucket: string;
+  publicUrl: string;
+};
 
-let _s3: S3Client | null = null;
-let _bucket: string;
-let _publicUrl: string;
+let cached: R2Handle | null = null;
 
-function getS3() {
-  if (!_s3) {
-    _s3 = new S3Client({
-      region: "auto",
-      endpoint: getEnvOrThrow("R2_ENDPOINT"),
-      credentials: {
-        accessKeyId: getEnvOrThrow("R2_ACCESS_KEY_ID"),
-        secretAccessKey: getEnvOrThrow("R2_SECRET_ACCESS_KEY"),
-      },
-    });
-    _bucket = getEnvOrThrow("R2_BUCKET_NAME");
-    _publicUrl = getEnvOrThrow("R2_PUBLIC_URL");
+function getR2(): R2Handle {
+  if (cached) return cached;
+  const {
+    R2_ENDPOINT,
+    R2_ACCESS_KEY_ID,
+    R2_SECRET_ACCESS_KEY,
+    R2_BUCKET_NAME,
+    R2_PUBLIC_URL,
+  } = env();
+
+  if (
+    !R2_ENDPOINT ||
+    !R2_ACCESS_KEY_ID ||
+    !R2_SECRET_ACCESS_KEY ||
+    !R2_BUCKET_NAME ||
+    !R2_PUBLIC_URL
+  ) {
+    throw new Error(
+      "R2 is not configured: set R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME and R2_PUBLIC_URL"
+    );
   }
-  return { s3: _s3, bucket: _bucket, publicUrl: _publicUrl };
+
+  cached = {
+    s3: new S3Client({
+      region: "auto",
+      endpoint: R2_ENDPOINT,
+      credentials: {
+        accessKeyId: R2_ACCESS_KEY_ID,
+        secretAccessKey: R2_SECRET_ACCESS_KEY,
+      },
+    }),
+    bucket: R2_BUCKET_NAME,
+    publicUrl: R2_PUBLIC_URL,
+  };
+  return cached;
 }
 
 export async function uploadToR2(
@@ -35,7 +55,7 @@ export async function uploadToR2(
   body: Buffer,
   contentType: string = "image/webp"
 ): Promise<string> {
-  const { s3, bucket, publicUrl } = getS3();
+  const { s3, bucket, publicUrl } = getR2();
   await s3.send(
     new PutObjectCommand({
       Bucket: bucket,
@@ -49,16 +69,10 @@ export async function uploadToR2(
 }
 
 export async function deleteFromR2(key: string): Promise<void> {
-  const { s3, bucket } = getS3();
-  await s3.send(
-    new DeleteObjectCommand({
-      Bucket: bucket,
-      Key: key,
-    })
-  );
+  const { s3, bucket } = getR2();
+  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
 }
 
 export function getR2PublicUrl(key: string): string {
-  const { publicUrl } = getS3();
-  return `${publicUrl}/${key}`;
+  return `${getR2().publicUrl}/${key}`;
 }
